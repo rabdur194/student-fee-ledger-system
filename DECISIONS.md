@@ -1,0 +1,88 @@
+# Decisions
+
+> This is a living document.
+> I add a decision here the moment I make it while building,
+> Format for each decision:
+> Problem -> Decision -> What I rejected and why.
+
+## 1. Money is a Value Object, not a plain `long`
+
+**Problem:** If money is just a `long`, you can accidentally do
+`fee - discount` in the wrong order, or add a negative payment,
+and the compiler won't stop you. The bug only shows up as a wrong receipt.
+
+**Decision:** A `Money` type that holds whole Taka only.
+Rounding happens in ONE place. A payment amount must be > 0.
+A due amount can be 0, but never negative.
+
+**Rejected:** Using `double` for money. Double loses paisa:
+`0.1 + 0.2 = 0.30000000004`. In finance, that is a bug, not a rounding error.
+
+## 2. Idempotency-Key on money writes
+
+**Problem:** Cashier double-clicks "Take Payment", or the network
+retries. Without protection, 2 payments are created for 1 click.
+
+**Decision:** Frontend sends `Idempotency-Key: <uuid>` on
+`POST /payments` and `POST /reversal`. Backend saves the key with
+the payment. If the same key comes again, return the SAME payment,
+don't create a new one.
+
+**Rejected:** Only disabling the button. Button-disable fails
+on network retry, page refresh, or 2 tabs open.
+
+## 3. Receipt numbers: locked counter, no gaps
+
+**Problem:** Two cashiers pay at the same time. `MAX(receipt) + 1`
+gives both the same number, or a gap if one payment fails.
+
+**Decision:** `ReceiptCounter` table, one row per branch.
+`SELECT ... FOR UPDATE` locks that row. Increment the counter +
+create the payment in the SAME transaction. Rollback = no gap.
+
+Format: `001-000001` = Branch Code (3 digits) + Sequence (6 digits, zero-padded).
+Each branch has its own sequence, so Branch 001 and Branch 002
+can both have `000001` without collision.
+
+## 4. Dhaka Time is a service, not DateTime.Now
+
+**Problem:** Spec says "Day = Bangladesh time". If the server is in
+the USA, `DateTime.Now` gives the USA day. The collection report
+would be wrong by one day.
+
+**Decision:** `DhakaClock` service. One place converts
+UTC -> Asia/Dhaka (UTC+6). All reports, `receivedAt` validation,
+and reversal-day logic use it.
+
+**Rejected:** Storing local time in DB. We always store UTC in DB,
+convert to Dhaka only when showing to the cashier.
+
+## 5. Migrations, not EnsureCreated
+
+**Problem:** `EnsureCreated()` creates tables but cannot be
+rolled back, and cannot track changes safely later.
+
+**Decision:** EF Core Migrations. `dotnet ef migrations add`
+creates a versioned change, like git for the DB.
+
+## 6. Multi-instance safe
+
+**Problem:** Spec says the app must run as multiple instances.
+C# `lock()` only works on ONE instance. Two servers would
+both think they have the lock.
+
+**Decision:** Redis lock + Postgres row lock (`FOR UPDATE`).
+Both work across instances.
+
+## 7. What I would change in production
+
+- Real Auth (JWT) + roles: Admin / Cashier. Spec says no login,
+  so we skip it, but we leave a TODO where auth would go.
+- Outbox table for audit events.
+- Separate Read models for reports, so reports don't slow down payments.
+
+---
+
+_More decisions will be added as I build: caching, discount rounding,
+collection report rules, and UI rules. See git history for when each
+decision was added._
