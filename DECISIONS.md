@@ -81,6 +81,17 @@ Both work across instances.
 - Outbox table for audit events.
 - Separate Read models for reports, so reports don't slow down payments.
 
+## 8. Why Money is a `record`, not a `class`
+
+**Problem:** If Money is a plain `long`, anyone can set it to -100.
+
+**Decision:** `Money` is a `record` with `private set`.
+You can only create it through the constructor, which rejects negatives.
+`Add()` / `Subtract()` return a NEW Money, never change the old one.
+
+**Rejected:** Public `set` on Amount. That would let any code do
+`payment.Amount = -500` and corrupt the ledger.
+
 ---
 
 _More decisions will be added as I build: caching, discount rounding,
