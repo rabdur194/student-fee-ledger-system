@@ -92,6 +92,25 @@ You can only create it through the constructor, which rejects negatives.
 **Rejected:** Public `set` on Amount. That would let any code do
 `payment.Amount = -500` and corrupt the ledger.
 
+## 8. (Already there - Money)
+
+## 9. Why we store UTC in DB, show Dhaka in UI
+
+**Problem:** If we store Dhaka time in DB, and server moves to another
+country, all old data is wrong.
+
+**Decision:** DB = UTC always. UI = convert UTC -> Dhaka via DhakaClock.
+Collection report groups by Dhaka day, not UTC day.
+
+## 10. Why SnapshotFee exists
+
+**Problem:** Changing a Course fee must NOT change already-enrolled
+students' payable.
+
+**Decision:** `EnrollmentCourse.SnapshotFee` copies the fee at enrollment
+time. `Student.TotalPayable` is calculated once from snapshots and
+never recalculated.
+
 ---
 
 _More decisions will be added as I build: caching, discount rounding,
