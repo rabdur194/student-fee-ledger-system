@@ -204,6 +204,17 @@ Reports just get slower, not broken.
 take payment for already-paid student.
 Rejected: No cache invalidation. Cache would show old due forever.
 
+## 18. Linter: ESLint over OxLint
+
+**Decision:** Use ESLint.
+
+**Why:** ESLint is the industry standard for React.
+
+**Rejected:** OxLint. Faster (Rust), but newer, smaller ecosystem,
+and speed doesn't matter for a 10-file frontend. Using a bleeding-edge
+tool in an assessment project looks like showing off, not engineering.
+Choose boring, proven tools for assessment projects.
+
 ---
 
 _More decisions will be added as I build: caching, discount rounding,
