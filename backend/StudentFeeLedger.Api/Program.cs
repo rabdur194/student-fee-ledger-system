@@ -27,9 +27,12 @@ builder.Services.AddControllers();
 // Allow frontend (React on localhost:5173) to call API
 builder.Services.AddCors(options =>
 {
-
-    options.AddDefaultPolicy(policy =>
-        policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod());
+    options.AddPolicy("AllowFrontend", policy =>
+    {
+        policy.WithOrigins("http://localhost:5173")
+              .AllowAnyMethod()
+              .AllowAnyHeader(); // <-- this is the fix, allows Idempotency-Key
+    });
 });
 
 
@@ -58,6 +61,7 @@ builder.Services.AddSingleton(new RedisCacheService(redis));
 // ---- ONLY NOW Build ----
 var app = builder.Build();
 
+app.UseCors("AllowFrontend");
 // Auto-apply migrations on startup.
 using (var scope = app.Services.CreateScope())
 {

@@ -14,25 +14,28 @@ const api = axios.create({
 
 // --- Branches ---
 export const getBranches = () => api.get("/branches");
-
+export const getPrograms = () => api.get("/programs");
+export const getCourses = (programId) =>
+  api.get(`/courses?programId=${programId}`);
 // --- Students ---
-export const getStudents = (branchId) =>
-  api.get("/students", { params: { branchId } });
+export const getStudents = (branchId, search) =>
+  api.get("/students", { params: { branchId, search } });
+export const getStudentById = (id) => api.get(`/students/${id}`);
 
 // --- Enroll ---
-export const enrollStudent = (data) => api.post("/enrollments", data);
+export const enrollStudent = (data) => api.post("/students", data);
 
 // --- Payments ---
 // Idempotency-Key: same key = same payment, never double-charge.
 // We generate a new UUID for every NEW payment click.
-export const createPayment = (data, idempotencyKey) =>
-  api.post("/payments", data, {
+export const createPayment = (studentId, data, idempotencyKey) =>
+  api.post(`/students/${studentId}/payments`, data, {
     headers: { "Idempotency-Key": idempotencyKey },
   });
 
 // --- Reversal ---
 export const reversePayment = (paymentId, reason) =>
-  api.post(`/payments/${paymentId}/reverse`, { reason });
+  api.post(`/payments/${paymentId}/reversal`, { reason });
 
 // --- Reports ---
 export const getDueReport = (branchId, programId) =>

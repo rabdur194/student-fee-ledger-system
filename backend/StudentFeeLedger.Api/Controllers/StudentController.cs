@@ -1,48 +1,135 @@
 // Controllers/StudentsController.cs
 // Door for enrollment.
-
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using StudentFeeLedger.Api.Data;
+using StudentFeeLedger.Api.Domain;
 using StudentFeeLedger.Api.Services;
 
 namespace StudentFeeLedger.Api.Controllers;
 
-// [ApiController] = "Do automatic validation for me. If JSON is wrong, return 400."
-// [Route] = "All URLs in this file start with api/students"
 [ApiController]
 [Route("api/students")]
 public class StudentsController : ControllerBase
 {
     private readonly EnrollmentService _enrollment;
+    private readonly AppDbContext _db;
 
-    // Dependency Injection: ASP.NET gives us EnrollmentService automatically
-    public StudentsController(EnrollmentService enrollment)
+    public StudentsController(EnrollmentService enrollment, AppDbContext db)
     {
         _enrollment = enrollment;
+        _db = db;
     }
 
     // POST /api/students
-    // Body: { StudentName, Mobile, BranchId, ProgramId, DiscountPercent, CourseIds }
     [HttpPost]
     public async Task<IActionResult> Enroll([FromBody] EnrollStudentRequest request)
     {
         try
         {
             var result = await _enrollment.EnrollAsync(request);
-            // 201 Created = "Created successfully". 200 is OK, 201 is "Created a new thing".
-            // We return the created student data.
             return Created($"/api/students/{result.StudentId}", result);
         }
         catch (InvalidOperationException ex)
         {
-            // Business rule broken: e.g. "Already enrolled"
-            // 422 = "I understand your request, but I refuse to do it because of business rule."
-            // 400 would be "Your JSON is wrong". 422 is "Your JSON is right, but business says no."
             return UnprocessableEntity(new { error = ex.Message });
         }
         catch (ArgumentException ex)
         {
-            // Validation failed: e.g. Discount > 100, Course not found
             return UnprocessableEntity(new { error = ex.Message });
         }
+    }
+
+    // GET /api/students?branchId=1&search=Rahim
+    // PDF #7: List + search by name/mobile, with payable / paid / due
+    [HttpGet]
+    public async Task<IActionResult> GetAll([FromQuery] int? branchId, [FromQuery] string? search)
+    {
+        var query = _db.Set<Student>().AsQueryable();
+
+        if (branchId.HasValue)
+            query = query.Where(s => s.BranchId == branchId.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+            query = query.Where(s => s.Name.Contains(search) || s.Mobile.Contains(search));
+
+        var students = await query.OrderByDescending(s => s.Id).ToListAsync();
+
+        var result = new List<object>();
+        foreach (var s in students)
+        {
+            var payments = await _db.Set<Payment>()
+                .Where(p => p.StudentId == s.Id && !p.IsReversed)
+                .ToListAsync();
+
+            var paid = payments.Sum(p => p.Amount);
+            var due = s.TotalPayable - paid;
+
+            result.Add(new
+            {
+                s.Id,
+                StudentName = s.Name,
+                s.Mobile,
+                s.BranchId,
+                s.ProgramId,
+                s.TotalPayable,
+                Paid = paid,
+                Due = due
+            });
+        }
+        return Ok(result);
+    }
+
+    // GET /api/students/2
+    // PDF #8: Details - course-wise fee, discount, payable, paid, due, payments/reversals
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetById(int id)
+    {
+        var student = await _db.Set<Student>().FindAsync(id);
+        if (student == null) return NotFound();
+
+        var enrollments = await _db.Set<EnrollmentCourse>()
+            .Where(e => e.StudentId == id)
+            .ToListAsync();
+
+        var payments = await _db.Set<Payment>()
+            .Where(p => p.StudentId == id)
+            .OrderByDescending(p => p.ReceivedAtUtc)
+            .ToListAsync();
+
+        var reversals = await _db.Set<Reversal>()
+            .Where(r => payments.Select(p => p.Id).Contains(r.PaymentId))
+            .ToListAsync();
+
+        var paid = payments.Where(p => !p.IsReversed).Sum(p => p.Amount);
+        var due = student.TotalPayable - paid;
+
+        return Ok(new
+        {
+            student.Id,
+            StudentName = student.Name,
+            student.Mobile,
+            student.BranchId,
+            student.ProgramId,
+            student.DiscountPercent,
+            student.TotalPayable,
+            Paid = paid,
+            Due = due,
+            Courses = enrollments.Select(e => new
+            {
+                e.CourseId,
+                e.CourseName,
+                e.SnapshotFee
+            }),
+            Payments = payments.Select(p => new
+            {
+                p.Id,
+                ReceiptNumber = p.ReceiptNumber,
+                p.Amount,
+                ReceivedAtUtc = p.ReceivedAtUtc,
+                p.IsReversed,
+                ReversalReason = reversals.FirstOrDefault(r => r.PaymentId == p.Id)?.Reason
+            })
+        });
     }
 }

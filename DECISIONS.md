@@ -24,8 +24,8 @@ A due amount can be 0, but never negative.
 retries. Without protection, 2 payments are created for 1 click.
 
 **Decision:** Frontend sends `Idempotency-Key: <uuid>` on
-`POST /payments` and `POST /reversal`. Backend saves the key with
-the payment. If the same key comes again, return the SAME payment,
+`POST /students/{id}/payments` and `POST /payments/{id}/reversal`.
+Backend saves the key with the payment. If the same key comes again, return the SAME payment,
 don't create a new one.
 
 **Rejected:** Only disabling the button. Button-disable fails
@@ -40,9 +40,14 @@ gives both the same number, or a gap if one payment fails.
 `SELECT ... FOR UPDATE` locks that row. Increment the counter +
 create the payment in the SAME transaction. Rollback = no gap.
 
-Format: `001-000001` = Branch Code (3 digits) + Sequence (6 digits, zero-padded).
+Format: `001-0000001` = Branch Code (3 digits) + Sequence (7 digits, zero-padded).
 Each branch has its own sequence, so Branch 001 and Branch 002
-can both have `000001` without collision.
+can both have `0000001` without collision.
+
+**Rejected:** C# `lock()`. Only works on ONE server. Spec says multi-instance.
+**Rejected:** Redis-only counter. If payment fails after Redis increments,
+you get a gap. DB transaction avoids that.
+**Rejected:** `MAX(receipt) + 1`. Race condition, duplicate or gap.
 
 ## 4. Dhaka Time is a service, not DateTime.Now
 
@@ -56,6 +61,9 @@ and reversal-day logic use it.
 
 **Rejected:** Storing local time in DB. We always store UTC in DB,
 convert to Dhaka only when showing to the cashier.
+**Rejected:** Storing Dhaka time in DB. If server moves to another
+country, all old data is wrong. DB = UTC always. UI = convert UTC -> Dhaka via DhakaClock.
+Collection report groups by Dhaka day, not UTC day.
 
 ## 5. Migrations, not EnsureCreated
 
@@ -92,17 +100,7 @@ You can only create it through the constructor, which rejects negatives.
 **Rejected:** Public `set` on Amount. That would let any code do
 `payment.Amount = -500` and corrupt the ledger.
 
-## 8. (Already there - Money)
-
-## 9. Why we store UTC in DB, show Dhaka in UI
-
-**Problem:** If we store Dhaka time in DB, and server moves to another
-country, all old data is wrong.
-
-**Decision:** DB = UTC always. UI = convert UTC -> Dhaka via DhakaClock.
-Collection report groups by Dhaka day, not UTC day.
-
-## 10. Why SnapshotFee exists
+## 9. Why SnapshotFee exists
 
 **Problem:** Changing a Course fee must NOT change already-enrolled
 students' payable.
@@ -111,7 +109,7 @@ students' payable.
 time. `Student.TotalPayable` is calculated once from snapshots and
 never recalculated.
 
-## 11. Why we use Migrations, and why Unique Indexes in DB + Service
+## 10. Why we use Migrations, and why Unique Indexes in DB + Service
 
 **Problem:** Two requests at the same millisecond can both pass the
 Service check and create duplicates.
@@ -121,9 +119,9 @@ Service gives clean 422 error, DB prevents race-condition duplicates.
 This is called "defense in depth".
 
 **Rejected:** Only Service check. It fails under concurrency.
-Rejected: Only DB check. DB error message is ugly for cashier.
+**Rejected:** Only DB check. DB error message is ugly for cashier.
 
-## 12. Discount rounding: AwayFromZero, in ONE place
+## 11. Discount rounding: AwayFromZero, in ONE place
 
 **Problem:** C# default rounding is banker's rounding: 100.5 -> 100.
 Cashier expects school rounding: 100.5 -> 101.
@@ -132,22 +130,9 @@ Cashier expects school rounding: 100.5 -> 101.
 Rounding happens only in EnrollmentService, nowhere else.
 
 **Rejected:** Rounding in frontend. Frontend rounding can differ by browser.
-Rejected: Rounding in multiple places. Two places = two different results.
+**Rejected:** Rounding in multiple places. Two places = two different results.
 
-## 13. Receipt numbers: FOR UPDATE lock + transaction = no gaps, no duplicates
-
-**Problem:** MAX(receipt)+1 fails with 2 cashiers at same time.
-Both get same number, or one fails and leaves a gap.
-
-**Decision:** ReceiptCounter table, one row per branch.
-SELECT ... FOR UPDATE locks that row. Increment + create payment
-in SAME transaction. Rollback = no gap, no duplicate.
-
-**Rejected:** C# lock(). Only works on ONE server. Spec says multi-instance.
-Rejected: Redis-only counter. If payment fails after Redis increments,
-you get a gap. DB transaction avoids that.
-
-## 14. Collection Report: Reversal counts on reversal day, not payment day
+## 12. Collection Report: Reversal counts on reversal day, not payment day
 
 **Problem:** Payment on Dec 10, reversed on Dec 11. Which day's collection
 does it reduce? If we just sum valid payments, Dec 10 looks correct
@@ -160,7 +145,7 @@ but Dec 11 looks too high.
 **Rejected:** Just sum valid payments by ReceivedAt. It hides reversals
 and makes daily cash not match actual cash in drawer.
 
-## 15. Errors: 400 vs 422 vs 404
+## 13. Errors: 400 vs 422 vs 404
 
 **Problem:** Frontend needs to know WHY it failed. All errors as 500 is useless.
 
@@ -171,10 +156,11 @@ and makes daily cash not match actual cash in drawer.
 - 404 = Not found. Student / Payment / Branch doesn't exist.
 - 201 = Created. Enroll / Payment succeeded and created a new thing.
 - 200 = OK. Report / Reversal succeeded, no new thing created.
+- 409 = Conflict. Double-reversal — payment already reversed.
 
 **Rejected:** Return 200 with { success: false }. Frontend can't use HTTP caching / tools, and Postman shows green for errors.
 
-## 16. Docker: Host=postgres, not localhost, and depends_on healthy
+## 14. Docker: Host=postgres, not localhost, and depends_on healthy
 
 **Problem:** Last project failed with "Failed to fetch" because API
 tried Host=localhost inside Docker. localhost in Docker = the API
@@ -185,9 +171,9 @@ API depends_on postgres with service_healthy, so API waits until
 Postgres is ready. Auto-migrate on startup for this assessment.
 
 **Rejected:** Hard-coding Host=localhost in appsettings.json.
-Rejected: Manual `dotnet ef database update` every time - forgettable.
+**Rejected:** Manual `dotnet ef database update` every time - forgettable.
 
-## 17. Redis: Cache + Graceful Degradation
+## 15. Redis: Cache + Graceful Degradation
 
 **Problem:** Due Report scans all students. If cashier refreshes 10x,
 Postgres gets 10 heavy queries.
@@ -202,9 +188,9 @@ Reports just get slower, not broken.
 
 **Rejected:** Cache for 5 minutes. Due would be stale, cashier would
 take payment for already-paid student.
-Rejected: No cache invalidation. Cache would show old due forever.
+**Rejected:** No cache invalidation. Cache would show old due forever.
 
-## 18. Linter: ESLint over OxLint
+## 16. Linter: ESLint over OxLint
 
 **Decision:** Use ESLint.
 
@@ -215,8 +201,69 @@ and speed doesn't matter for a 10-file frontend. Using a bleeding-edge
 tool in an assessment project looks like showing off, not engineering.
 Choose boring, proven tools for assessment projects.
 
+## 17. Controllers + CORS
+
+**Problem:** Frontend on localhost:5173 could not call API on localhost:8080, browser blocked it.
+
+**Decision:** CORS policy `AllowFrontend` with `WithOrigins("http://localhost:5173").AllowAnyMethod().AllowAnyHeader()`.
+
+**Rejected:** `AllowAnyOrigin()` — too open, allows any site to call the API. PDF wants branch-scoped, controlled access.
+
+## 18. CORS: AllowAnyHeader for Idempotency-Key
+
+**Problem:** GET /students worked, POST /payments failed with `Network Error`. Browser blocked it, backend never saw it.
+
+**Decision:** CORS must be `AllowAnyHeader()` — custom header `Idempotency-Key` needs explicit CORS allow. GET has no custom header, so it worked.
+
+**Rejected:** Removing Idempotency-Key header — loses double-charge protection.
+
+## 19. Postgres timestamptz rejects DateTimeKind.Unspecified
+
+**Problem:** `500: Cannot write DateTime with Kind=Unspecified to PostgreSQL type 'timestamp with time zone'`. Frontend sends `"2026-12-11"` → C# makes it `Unspecified`.
+
+**Decision:** `DateTime.SpecifyKind(req.ReceivedAt.Date.AddHours(-6), DateTimeKind.Utc)`. Dhaka midnight = previous day 18:00 UTC. All dates stored UTC, shown as Dhaka.
+
+**Rejected:** Change column to `timestamp without time zone` — breaks the UTC rule, breaks Dhaka report.
+
+## 20. Windows timezone ID is different
+
+**Problem:** `TimeZoneInfo.FindSystemTimeZoneById("Asia/Dhaka")` works in Docker/Linux, crashes on `dotnet run` Windows.
+
+**Decision:** Try `Asia/Dhaka`, fallback to `Bangladesh Standard Time` (Windows ID).
+
+**Rejected:** Hardcode one ID — breaks the other OS.
+
+## 21. Duplicate controller = CS0579 + CS0101
+
+**Problem:** Pasted new `PaymentsController` on top of old one. Two classes, same name, same namespace.
+
+**Decision:** One file, one class: only `Controllers/PaymentsController.cs`. Deleted duplicate / `_1` file. Verified with `Get-ChildItem -Recurse -Filter *.cs | Select-String "class PaymentsController"` → must show 1 line.
+
+**Rejected:** Rename second to `PaymentsController2` — hides dead code.
+
+## 22. Take Payment: Overpay, Future Date, Reversal
+
+**Problem:** How to stop cashier mistakes without hiding them?
+
+**Decision:**
+
+- If `Amount > Due`, return `422` with `Overpay: Due is {due} Tk`. Verified: Student 2, Due 3568, try 99999 → 422.
+- If `ReceivedAt` date (Dhaka) > today (Dhaka), return `422` — future date not allowed.
+- Reversal never deletes. Set `IsReversed = true` + insert `Reversal` row with `Reason` + `CreatedAtUtc`. Second reversal = `409 Conflict`.
+- Verified: Student 2, 2000 Tk → Receipt `001-0000003`, Due 5568 → 3568. Old reversed payments `001-0000001` (500) and `001-0000002` (400) do not count toward Paid.
+
+**Rejected:** Auto-adjust amount to Due — hides cashier mistake, PDF forbids it.
+**Rejected:** Hard delete payment on reversal — destroys audit trail, receipt gaps appear.
+**Rejected:** Trust frontend date picker — user can send any date via API.
+
+## 23. Dashboard UI: Card buttons, not blue links
+
+**Problem:** Dashboard with blue text links looked cheap, hard to click, not like a cashier app.
+
+**Decision:** White cards with colored round icon + title + description + `Open →`. Grid 1 / 2 / 3 columns. Same navigation, no new logic, no PDF change.
+
+**Rejected:** Keep blue links — bad UX for cashier. Rejected: Add new features to Dashboard — PDF says Dashboard is navigation only.
+
 ---
 
-_More decisions will be added as I build: caching, discount rounding,
-collection report rules, and UI rules. See git history for when each
-decision was added._
+_Steps 0-13 done. Steps 14-15 pending: Admin setup (Branches / Programs / Courses), Daily Collection + Due Report + Invoice. See git history for when each decision was added._

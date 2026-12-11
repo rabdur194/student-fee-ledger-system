@@ -1,134 +1,211 @@
-// Payment.jsx - Cashier takes payment.
-// THE critical rule: Double-click must NEVER double-charge.
-// Solution: Idempotency-Key + Disable button while loading.
-
 import { useState, useEffect } from "react";
-import { getStudents, createPayment } from "../api";
+import {
+  getStudents,
+  getStudentById,
+  createPayment,
+  reversePayment,
+} from "../api";
 
 export default function Payment() {
   const [students, setStudents] = useState([]);
-  const [studentId, setStudentId] = useState("");
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [detail, setDetail] = useState(null);
   const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [message, setMessage] = useState("");
-  const [receipt, setReceipt] = useState(null);
+  const [reverseReason, setReverseReason] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const branchId = localStorage.getItem("branchId") || "";
-
-  // Load students for selected branch
   useEffect(() => {
-    getStudents(branchId || undefined)
+    getStudents(undefined, undefined)
       .then((res) => setStudents(res.data))
       .catch(() => setStudents([]));
-  }, [branchId]);
+  }, []);
+
+  const onSelectStudent = async (id) => {
+    setSelectedId(id);
+    setMessage("");
+    if (!id) {
+      setDetail(null);
+      return;
+    }
+    const res = await getStudentById(id);
+    setDetail(res.data);
+  };
+
+  const onSearch = () => {
+    getStudents(undefined, search || undefined)
+      .then((res) => setStudents(res.data))
+      .catch(() => setStudents([]));
+  };
 
   const onPay = async (e) => {
     e.preventDefault();
     setMessage("");
-    setReceipt(null);
     setLoading(true);
-
     try {
-      // 1. Generate a NEW Idempotency-Key for THIS payment only.
-      // crypto.randomUUID() = "a1b2c3d4-..." - unique every time.
-      // If user clicks twice, browser sends SAME key twice (because loading=true blocks 2nd click),
-      // but even if network retries, backend sees same key and returns SAME receipt, not a 2nd payment.
-      const idempotencyKey = crypto.randomUUID();
-
-      const payload = {
-        studentId: Number(studentId),
-        branchId: Number(branchId) || 1,
-        amount: Number(amount),
-        // Backend uses Dhaka date. We send today.
-        receivedAt: new Date().toISOString(),
-      };
-
-      const res = await createPayment(payload, idempotencyKey);
-
-      // Success: show receipt number
-      setReceipt(res.data);
-      setMessage(`✅ Payment Success! Receipt: ${res.data.receiptNumber}`);
+      // New UUID for every NEW payment click - double-click = same key? No, new key each click.
+      // To prevent double-click duplicate, we generate key once per submit and disable button while loading.
+      const key = crypto.randomUUID();
+      const res = await createPayment(
+        selectedId,
+        { amount: Number(amount), receivedAt: date },
+        key,
+      );
+      setMessage(
+        `Paid! Receipt: ${res.data.receiptNumber} | Amount: ${res.data.amount} Tk`,
+      );
       setAmount("");
+      // Refresh detail to show new Due
+      const d = await getStudentById(selectedId);
+      setDetail(d.data);
     } catch (err) {
-      // If backend says "Duplicate" or "Overpay" or "Future date", show it
-      setMessage(`❌ ${err.response?.data?.message || err.message}`);
+      setMessage(`❌ ${err.response?.data?.error || err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
-  // Find selected student to show due
-  const selected = students.find((s) => String(s.id) === String(studentId));
+  const onReverse = async (paymentId) => {
+    if (!reverseReason.trim()) {
+      setMessage("❌ Reason is required for reversal");
+      return;
+    }
+    try {
+      await reversePayment(paymentId, reverseReason);
+      setMessage(`Reversed payment ${paymentId}`);
+      setReverseReason("");
+      const d = await getStudentById(selectedId);
+      setDetail(d.data);
+    } catch (err) {
+      setMessage(`❌ ${err.response?.data?.error || err.message}`);
+    }
+  };
 
   return (
-    <div className="max-w-lg bg-white p-6 rounded shadow">
+    <div className="bg-white p-6 rounded shadow max-w-2xl">
       <h1 className="text-2xl font-bold mb-4">Take Payment</h1>
 
-      <form onSubmit={onPay} className="space-y-4">
-        <div>
-          <label className="block text-sm font-medium">Student</label>
-          <select
-            value={studentId}
-            onChange={(e) => setStudentId(e.target.value)}
-            required
-            className="w-full border rounded px-3 py-2"
-          >
-            <option value="">Select Student</option>
-            {students.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} - {s.mobile} (Due:{" "}
-                {s.totalPayable - (s.totalPaid || 0)} Tk)
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {selected && (
-          <div className="bg-gray-50 p-3 rounded text-sm">
-            <p>
-              Total Payable: <b>{selected.totalPayable} Tk</b>
-            </p>
-            <p>
-              Total Paid: <b>{selected.totalPaid || 0} Tk</b>
-            </p>
-            <p>
-              Due: <b>{selected.totalPayable - (selected.totalPaid || 0)} Tk</b>
-            </p>
-          </div>
-        )}
-
-        <div>
-          <label className="block text-sm font-medium">Amount (Tk)</label>
-          <input
-            type="number"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            required
-            className="w-full border rounded px-3 py-2"
-            placeholder="5000"
-          />
-        </div>
-
-        {/* Disable while loading = user CANNOT double-click */}
+      <div className="flex gap-2 mb-4">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search student by name/mobile"
+          className="flex-1 border rounded px-3 py-2"
+        />
         <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-green-600 text-white py-2 rounded hover:bg-green-700 disabled:bg-gray-400"
+          onClick={onSearch}
+          className="bg-gray-600 text-white px-4 rounded"
         >
-          {loading ? "Processing... Please wait" : "Take Payment"}
+          Search
         </button>
-      </form>
+      </div>
 
-      {message && <p className="mt-4 text-sm">{message}</p>}
+      <select
+        value={selectedId}
+        onChange={(e) => onSelectStudent(e.target.value)}
+        className="w-full border rounded px-3 py-2 mb-4"
+      >
+        <option value="">Select Student</option>
+        {students.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.studentName} — {s.mobile} — Due: {s.due} Tk
+          </option>
+        ))}
+      </select>
 
-      {receipt && (
-        <div className="mt-4 border p-4 rounded bg-green-50">
-          <h3 className="font-bold">Receipt</h3>
-          <p>Receipt No: {receipt.receiptNumber}</p>
-          <p>Amount: {receipt.amount} Tk</p>
-          <p>Student ID: {receipt.studentId}</p>
+      {detail && (
+        <div className="bg-gray-50 border rounded p-3 text-sm space-y-1 mb-4">
+          <div className="flex justify-between">
+            <span>Student:</span>
+            <span className="font-bold">{detail.studentName}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Payable:</span>
+            <span>{detail.totalPayable} Tk</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Paid:</span>
+            <span>{detail.paid} Tk</span>
+          </div>
+          <div className="flex justify-between font-bold">
+            <span>Due:</span>
+            <span>{detail.due} Tk</span>
+          </div>
         </div>
       )}
+
+      {detail && detail.due > 0 && (
+        <form onSubmit={onPay} className="space-y-3 mb-6">
+          <div>
+            <label className="block text-sm font-medium">Amount (Tk)</label>
+            <input
+              type="number"
+              min="1"
+              max={detail.due}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              required
+              className="w-full border rounded px-3 py-2"
+              placeholder={`Max ${detail.due}`}
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium">Received Date</label>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              required
+              className="w-full border rounded px-3 py-2"
+            />
+          </div>
+          <button
+            disabled={loading}
+            className="w-full bg-blue-600 text-white py-2 rounded disabled:bg-gray-400"
+          >
+            {loading ? "Processing..." : "Take Payment"}
+          </button>
+        </form>
+      )}
+
+      {detail && detail.payments?.length > 0 && (
+        <div>
+          <h2 className="font-bold mb-2">Payments</h2>
+          <div className="space-y-2">
+            {detail.payments.map((p) => (
+              <div
+                key={p.id}
+                className="border rounded px-3 py-2 flex justify-between items-center text-sm"
+              >
+                <span>
+                  {p.receiptNumber} — {p.amount} Tk —{" "}
+                  {p.isReversed ? "REVERSED" : "Valid"}
+                </span>
+                {!p.isReversed && (
+                  <button
+                    onClick={() => onReverse(p.id)}
+                    className="bg-red-600 text-white px-3 py-1 rounded text-xs"
+                  >
+                    Reverse
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="mt-3">
+            <input
+              value={reverseReason}
+              onChange={(e) => setReverseReason(e.target.value)}
+              placeholder="Reversal reason (required)"
+              className="w-full border rounded px-3 py-2"
+            />
+          </div>
+        </div>
+      )}
+
+      {message && <p className="mt-4 text-sm">{message}</p>}
     </div>
   );
 }

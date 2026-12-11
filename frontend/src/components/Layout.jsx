@@ -34,6 +34,7 @@ export default function Layout({ children }) {
   const menu = [
     { path: "/", label: "Dashboard" },
     { path: "/enroll", label: "Enroll Student" },
+    { path: "/students", label: "Students" },
     { path: "/payment", label: "Take Payment" },
     { path: "/reports", label: "Reports" },
     { path: "/invoice", label: "Invoice" },

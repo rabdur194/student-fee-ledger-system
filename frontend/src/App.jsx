@@ -6,6 +6,7 @@ import Enroll from "./pages/Enroll";
 import Payment from "./pages/Payment";
 import Reports from "./pages/Reports";
 import Invoice from "./pages/Invoice";
+import Students from "./pages/Students";
 
 export default function App() {
   return (
@@ -13,6 +14,7 @@ export default function App() {
       <Layout>
         <Routes>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/students" element={<Students />} />
           <Route path="/enroll" element={<Enroll />} />
           <Route path="/payment" element={<Payment />} />
           <Route path="/reports" element={<Reports />} />
