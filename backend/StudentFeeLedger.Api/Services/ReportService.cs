@@ -46,10 +46,12 @@ public record InvoicePayment(
 public class ReportService
 {
     private readonly AppDbContext _db;
+    private readonly RedisCacheService _cache;
 
-    public ReportService(AppDbContext db)
+    public ReportService(AppDbContext db, RedisCacheService cache)
     {
         _db = db;
+        _cache = cache;
     }
 
     // Collection Report: "How much collected on a Dhaka day?"
@@ -134,7 +136,17 @@ public class ReportService
 
     // Due Report: Who still owes?
     public async Task<List<DueReportItem>> GetDueReportAsync(int? branchId = null, int? programId = null)
-    {
+{
+    // 1. Make a unique key for this filter.
+    // Branch 1, Program null -> "due:branch:1:program:"
+    // Branch 2, Program 3 -> "due:branch:2:program:3"
+    // Different filters = different keys = different cached answers. Correct.
+    var cacheKey = $"due:branch:{branchId}:program:{programId}";
+
+    // 2. Ask Redis: "Do you already have this answer?"
+    var cached = await _cache.GetAsync<List<DueReportItem>>(cacheKey);
+    if (cached != null)
+        return cached; // Yes -> return immediately, don't touch Postgres. FAST.
         var studentsQuery = _db.Students.AsQueryable();
         if (branchId.HasValue) studentsQuery = studentsQuery.Where(s => s.BranchId == branchId.Value);
         if (programId.HasValue) studentsQuery = studentsQuery.Where(s => s.ProgramId == programId.Value);
@@ -164,7 +176,10 @@ public class ReportService
         }
 
         // Sort: Highest due first
-        return result.OrderByDescending(r => r.Due).ToList();
+       result = result.OrderByDescending(x => x.Due).ToList();
+
+await _cache.SetAsync(cacheKey, result, TimeSpan.FromSeconds(30));
+return result;
     }
 
     // Invoice: Full history for one student

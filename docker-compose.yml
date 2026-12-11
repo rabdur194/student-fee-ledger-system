@@ -37,14 +37,16 @@ services:
       # Host = "postgres" = the container name above, NOT localhost.
       # In Docker, containers talk to each other by service name.
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=student_fee_db;Username=postgres;Password=postgres"
+      Redis: "redis:6379"
       ASPNETCORE_URLS: "http://*:8080"
+
     ports:
       - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy # Wait until Postgres is ready, fixes "DB not ready" race
-    # Auto-run migrations on startup? For now, we run migrations manually.
-    # In Step 9, we will add a small entrypoint that runs migrations automatically.
+      # Auto-run migrations on startup? For now, we run migrations manually.
+      # In Step 9, we will add a small entrypoint that runs migrations automatically.
 
 volumes:
   postgres_data:

@@ -11,10 +11,12 @@ namespace StudentFeeLedger.Api.Services;
 public class ReversalService
 {
     private readonly AppDbContext _db;
+    private readonly RedisCacheService _cache;
 
-    public ReversalService(AppDbContext db)
+    public ReversalService(AppDbContext db, RedisCacheService cache)
     {
         _db = db;
+        _cache = cache;
     }
 
     public async Task<ReversePaymentResponse> ReverseAsync(ReversePaymentRequest request)
@@ -67,6 +69,9 @@ public class ReversalService
             _db.Reversals.Add(reversal);
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
+
+// Money changed (reversal), old Due Report is wrong. Deleting it it.
+await _cache.RemoveByPrefixAsync("due:");
 
             var newDue = await CalculateDueAsync(payment.StudentId);
 

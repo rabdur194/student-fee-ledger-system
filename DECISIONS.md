@@ -174,6 +174,36 @@ and makes daily cash not match actual cash in drawer.
 
 **Rejected:** Return 200 with { success: false }. Frontend can't use HTTP caching / tools, and Postman shows green for errors.
 
+## 16. Docker: Host=postgres, not localhost, and depends_on healthy
+
+**Problem:** Last project failed with "Failed to fetch" because API
+tried Host=localhost inside Docker. localhost in Docker = the API
+container itself, not Postgres.
+
+**Decision:** In Docker, ConnectionStrings Host = service name "postgres".
+API depends_on postgres with service_healthy, so API waits until
+Postgres is ready. Auto-migrate on startup for this assessment.
+
+**Rejected:** Hard-coding Host=localhost in appsettings.json.
+Rejected: Manual `dotnet ef database update` every time - forgettable.
+
+## 17. Redis: Cache + Graceful Degradation
+
+**Problem:** Due Report scans all students. If cashier refreshes 10x,
+Postgres gets 10 heavy queries.
+
+**Decision:** Cache Due Report for 30 seconds in Redis.
+Key = "due:branch:X:program:Y". After payment/reversal, delete all
+"due:\*" keys (cache invalidation).
+
+**Graceful degradation:** If Redis is down, API still works.
+GetAsync returns null, SetAsync does nothing, no crash.
+Reports just get slower, not broken.
+
+**Rejected:** Cache for 5 minutes. Due would be stale, cashier would
+take payment for already-paid student.
+Rejected: No cache invalidation. Cache would show old due forever.
+
 ---
 
 _More decisions will be added as I build: caching, discount rounding,

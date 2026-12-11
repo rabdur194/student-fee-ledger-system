@@ -10,10 +10,12 @@ namespace StudentFeeLedger.Api.Services;
 public class PaymentService
 {
     private readonly AppDbContext _db;
+    private readonly RedisCacheService _cache;
 
-    public PaymentService(AppDbContext db)
+    public PaymentService(AppDbContext db, RedisCacheService cache)
     {
         _db = db;
+        _cache = cache;
     }
 
     public async Task<TakePaymentResponse> TakePaymentAsync(TakePaymentRequest request)
@@ -133,6 +135,8 @@ public class PaymentService
 
             // Commit = "Make it real." If we didn't commit, nothing is saved.
             await transaction.CommitAsync();
+            // Money changed, so old Due Report in Redis is now wrong. Deleting it.
+await _cache.RemoveByPrefixAsync("due:");
 
             var remainingDue = due - request.Amount;
 
