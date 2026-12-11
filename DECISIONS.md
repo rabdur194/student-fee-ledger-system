@@ -111,6 +111,18 @@ students' payable.
 time. `Student.TotalPayable` is calculated once from snapshots and
 never recalculated.
 
+## 11. Why we use Migrations, and why Unique Indexes in DB + Service
+
+**Problem:** Two requests at the same millisecond can both pass the
+Service check and create duplicates.
+
+**Decision:** Unique indexes in DB are the last line of defense.
+Service gives clean 422 error, DB prevents race-condition duplicates.
+This is called "defense in depth".
+
+**Rejected:** Only Service check. It fails under concurrency.
+Rejected: Only DB check. DB error message is ugly for cashier.
+
 ---
 
 _More decisions will be added as I build: caching, discount rounding,
