@@ -27,7 +27,14 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
-
+// Auto-apply migrations on startup.
+// In dev, this creates tables if they don't exist.
+// In production, I would run migrations in CI/CD, not on startup - but for this assessment, startup is fine to understand the flow.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();
+}
 app.UseCors(); // Must be before MapControllers
 app.MapControllers(); // <-- NEW: Map all Controllers
 app.MapGet("/", () => "Student Fee Ledger API is running");

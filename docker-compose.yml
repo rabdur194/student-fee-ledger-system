@@ -1,0 +1,50 @@
+# docker-compose.yml - Run API + Postgres + Redis in one command
+
+services:
+  # --- Postgres ---
+  postgres:
+    image: postgres:16
+    container_name: fee-ledger-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: student_fee_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- Redis ---
+  redis:
+    image: redis:7-alpine
+    container_name: fee-ledger-redis
+    ports:
+      - "6379:6379"
+
+  # --- API ---
+  api:
+    build:
+      context: ./backend/StudentFeeLedger.Api
+      dockerfile: Dockerfile
+    container_name: fee-ledger-api
+    environment:
+      # Override appsettings.json connection string.
+      # Host = "postgres" = the container name above, NOT localhost.
+      # In Docker, containers talk to each other by service name.
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=student_fee_db;Username=postgres;Password=postgres"
+      ASPNETCORE_URLS: "http://*:8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy # Wait until Postgres is ready, fixes "DB not ready" race
+    # Auto-run migrations on startup? For now, we run migrations manually.
+    # In Step 9, we will add a small entrypoint that runs migrations automatically.
+
+volumes:
+  postgres_data:
