@@ -160,6 +160,20 @@ but Dec 11 looks too high.
 **Rejected:** Just sum valid payments by ReceivedAt. It hides reversals
 and makes daily cash not match actual cash in drawer.
 
+## 15. Errors: 400 vs 422 vs 404
+
+**Problem:** Frontend needs to know WHY it failed. All errors as 500 is useless.
+
+**Decision:**
+
+- 400 = Your request is malformed. Missing Idempotency-Key, bad JSON, bad date format.
+- 422 = Your request is well-formed, but business rule says no. Overpayment, duplicate enrollment, future date.
+- 404 = Not found. Student / Payment / Branch doesn't exist.
+- 201 = Created. Enroll / Payment succeeded and created a new thing.
+- 200 = OK. Report / Reversal succeeded, no new thing created.
+
+**Rejected:** Return 200 with { success: false }. Frontend can't use HTTP caching / tools, and Postman shows green for errors.
+
 ---
 
 _More decisions will be added as I build: caching, discount rounding,
