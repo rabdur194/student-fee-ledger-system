@@ -12,6 +12,8 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddScoped<EnrollmentService>();
 builder.Services.AddScoped<PaymentService>();
+builder.Services.AddScoped<ReversalService>();
+builder.Services.AddScoped<ReportService>(); 
 
 var app = builder.Build();
 app.MapGet("/", () => "Student Fee Ledger API is running");

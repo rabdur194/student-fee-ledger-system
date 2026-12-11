@@ -147,6 +147,19 @@ in SAME transaction. Rollback = no gap, no duplicate.
 Rejected: Redis-only counter. If payment fails after Redis increments,
 you get a gap. DB transaction avoids that.
 
+## 14. Collection Report: Reversal counts on reversal day, not payment day
+
+**Problem:** Payment on Dec 10, reversed on Dec 11. Which day's collection
+does it reduce? If we just sum valid payments, Dec 10 looks correct
+but Dec 11 looks too high.
+
+**Decision:** Collection for a Dhaka day = Sum(payments RECEIVED that day)
+
+- Sum(reversals CREATED that day). Reversal reduces the day it happened.
+
+**Rejected:** Just sum valid payments by ReceivedAt. It hides reversals
+and makes daily cash not match actual cash in drawer.
+
 ---
 
 _More decisions will be added as I build: caching, discount rounding,
