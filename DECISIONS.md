@@ -123,6 +123,17 @@ This is called "defense in depth".
 **Rejected:** Only Service check. It fails under concurrency.
 Rejected: Only DB check. DB error message is ugly for cashier.
 
+## 12. Discount rounding: AwayFromZero, in ONE place
+
+**Problem:** C# default rounding is banker's rounding: 100.5 -> 100.
+Cashier expects school rounding: 100.5 -> 101.
+
+**Decision:** All discount calculations use Math.Round(..., AwayFromZero).
+Rounding happens only in EnrollmentService, nowhere else.
+
+**Rejected:** Rounding in frontend. Frontend rounding can differ by browser.
+Rejected: Rounding in multiple places. Two places = two different results.
+
 ---
 
 _More decisions will be added as I build: caching, discount rounding,

@@ -1,16 +1,16 @@
 // Program.cs - entry point
 using Microsoft.EntityFrameworkCore;
 using StudentFeeLedger.Api.Data;
+using StudentFeeLedger.Api.Services; // <-- ADD THIS
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Read connection string from appsettings.json
-// In Docker, Host will be "postgres" (container name), not localhost.
-// We override it with env var in docker-compose later.
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
+
+builder.Services.AddScoped<EnrollmentService>();
 
 var app = builder.Build();
 app.MapGet("/", () => "Student Fee Ledger API is running");
