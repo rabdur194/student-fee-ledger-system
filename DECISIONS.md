@@ -134,6 +134,19 @@ Rounding happens only in EnrollmentService, nowhere else.
 **Rejected:** Rounding in frontend. Frontend rounding can differ by browser.
 Rejected: Rounding in multiple places. Two places = two different results.
 
+## 13. Receipt numbers: FOR UPDATE lock + transaction = no gaps, no duplicates
+
+**Problem:** MAX(receipt)+1 fails with 2 cashiers at same time.
+Both get same number, or one fails and leaves a gap.
+
+**Decision:** ReceiptCounter table, one row per branch.
+SELECT ... FOR UPDATE locks that row. Increment + create payment
+in SAME transaction. Rollback = no gap, no duplicate.
+
+**Rejected:** C# lock(). Only works on ONE server. Spec says multi-instance.
+Rejected: Redis-only counter. If payment fails after Redis increments,
+you get a gap. DB transaction avoids that.
+
 ---
 
 _More decisions will be added as I build: caching, discount rounding,
