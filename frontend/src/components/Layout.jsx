@@ -38,6 +38,7 @@ export default function Layout({ children }) {
     { path: "/payment", label: "Take Payment" },
     { path: "/reports", label: "Reports" },
     { path: "/invoice", label: "Invoice" },
+    { path: "/admin", label: "Admin / Setup" },
   ];
 
   return (

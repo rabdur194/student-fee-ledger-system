@@ -22,6 +22,11 @@ export const getStudents = (branchId, search) =>
   api.get("/students", { params: { branchId, search } });
 export const getStudentById = (id) => api.get(`/students/${id}`);
 
+//Courses
+export const createBranch = (data) => api.post("/branches", data);
+export const createProgram = (data) => api.post("/programs", data);
+export const updateCourseFee = (id, fee) =>
+  api.patch(`/courses/${id}`, { fee });
 // --- Enroll ---
 export const enrollStudent = (data) => api.post("/students", data);
 
