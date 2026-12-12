@@ -62,7 +62,8 @@ catch
 // Register RedisCacheService directly with the (maybe null) redis.
 // ONLY ONCE.
 builder.Services.AddSingleton(new RedisCacheService(redis));
-
+var port = Environment.GetEnvironmentVariable("PORT") ?? "8080";
+builder.WebHost.UseUrls($"http://*:{port}");
 // ---- ONLY NOW Build ----
 var app = builder.Build();
 
@@ -81,7 +82,6 @@ app.MapGet("/", () => "Student Fee Ledger API is running");
 
 // 3. PORT: Don't hard-code 8080. Render gives PORT env (usually 10000).
 // Local: no PORT -> fallback 8080, so PDF localhost:8080 still works.
-var port = Environment.GetEnvironmentVariable("PORT") ?? "8080";
-app.Run($"http://*:{port}");
+
 
 // NOTHING goes after app.Run() - code here never runs.

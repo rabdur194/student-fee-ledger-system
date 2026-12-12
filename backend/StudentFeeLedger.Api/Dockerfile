@@ -1,5 +1,4 @@
 # Dockerfile - How to build the API image
-
 # Stage 1: Build
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
@@ -14,8 +13,9 @@ RUN dotnet publish -c Release -o /app/publish
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish ./
-# Listen on ALL interfaces, port 8080. NOT localhost.
-# localhost inside Docker = only inside container, frontend can't reach it.
-# * = reachable from outside.
+
+# Listen on Render's PORT env, fallback to 8080 locally
+# Render sets PORT automatically — do NOT hardcode 8080 here
+ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "StudentFeeLedger.Api.dll"]
