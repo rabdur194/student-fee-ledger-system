@@ -4,6 +4,7 @@ import {
   getStudentById,
   createPayment,
   reversePayment,
+  getBranches,
 } from "../api";
 
 export default function Payment() {
@@ -15,6 +16,7 @@ export default function Payment() {
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [msg, setMsg] = useState("");
+  const [branches, setBranches] = useState([]);
 
   // LOAD ALL ON OPEN — dropdown shows all students
   useEffect(() => {
@@ -28,6 +30,10 @@ export default function Payment() {
         setAllStudents([]);
         setMatches([]);
       });
+    // Load branches for name + code lookup
+    getBranches()
+      .then((r) => setBranches(r.data || []))
+      .catch(() => setBranches([]));
   }, []);
 
   const filterList = (q) => {
@@ -116,6 +122,30 @@ export default function Payment() {
   const paid = student ? (student.paid ?? student.Paid ?? 0) : 0;
   const payments = student ? student.payments || student.Payments || [] : [];
 
+  // --- Branch helpers ---
+  const branchOfStudent = (s) => {
+    if (!s) return { name: "-", code: "-" };
+    const name = s.branchName ?? s.BranchName;
+    const code = s.branchCode ?? s.BranchCode;
+    if (name) return { name, code: code || "-" };
+    const id = s.branchId ?? s.BranchId;
+    const b = branches.find((x) => String(x.id) === String(id));
+    if (b) return { name: b.name, code: b.code };
+    return { name: id ? `Branch ${id}` : "-", code: "-" };
+  };
+
+  const codeFromReceipt = (receipt) => {
+    if (!receipt) return "-";
+    return String(receipt).split("-")[0] || "-";
+  };
+  const nameFromReceiptCode = (receipt) => {
+    const code = codeFromReceipt(receipt);
+    const b = branches.find((x) => String(x.code) === String(code));
+    return b ? `${b.name} (${b.code})` : `Code ${code}`;
+  };
+
+  const studentBranch = branchOfStudent(student);
+
   return (
     <div className="bg-white p-6 rounded shadow max-w-2xl space-y-4">
       <h1 className="text-2xl font-bold">Take Payment</h1>
@@ -144,12 +174,15 @@ export default function Payment() {
         className="border rounded px-3 py-2 w-full"
       >
         <option value="">Select Student — {matches.length} found</option>
-        {matches.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.studentName ?? m.StudentName ?? m.name} — ID {m.id} — {m.mobile}{" "}
-            — Due {m.due ?? m.Due} Tk
-          </option>
-        ))}
+        {matches.map((m) => {
+          const b = branchOfStudent(m);
+          return (
+            <option key={m.id} value={m.id}>
+              {m.studentName ?? m.StudentName ?? m.name} — ID {m.id} —{" "}
+              {m.mobile} — {b.name} ({b.code}) — Due {m.due ?? m.Due} Tk
+            </option>
+          );
+        })}
       </select>
 
       {student && (
@@ -157,6 +190,14 @@ export default function Payment() {
           <p className="text-sm">
             <b>{student.studentName ?? student.StudentName ?? student.name}</b>{" "}
             — Due <b>{due} Tk</b> — Paid {paid} Tk
+          </p>
+          {/* NEW — Branch was missing here */}
+          <p className="text-sm">
+            Branch:{" "}
+            <b>
+              {studentBranch.name} ({studentBranch.code})
+            </b>{" "}
+            — Branch Code: <b>{studentBranch.code}</b>
           </p>
           <div className="flex gap-2">
             <input
@@ -187,7 +228,9 @@ export default function Payment() {
               className="flex justify-between text-sm py-1 border-b"
             >
               <span>
-                {p.receiptNumber ?? p.ReceiptNumber} — {p.amount ?? p.Amount} Tk{" "}
+                {p.receiptNumber ?? p.ReceiptNumber} —{" "}
+                {nameFromReceiptCode(p.receiptNumber ?? p.ReceiptNumber)} —{" "}
+                {p.amount ?? p.Amount} Tk{" "}
                 {(p.isReversed ?? p.IsReversed) ? "(REVERSED)" : ""}
               </span>
               {!(p.isReversed ?? p.IsReversed) && (

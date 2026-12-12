@@ -14,6 +14,7 @@ const api = axios.create({
 
 // --- Branches ---
 export const getBranches = () => api.get("/branches");
+export const createBranch = (data) => api.post("/branches", data);
 export const getPrograms = () => api.get("/programs");
 export const getCourses = (programId) =>
   api.get(`/courses?programId=${programId}`);
@@ -23,7 +24,6 @@ export const getStudents = (branchId, search) =>
 export const getStudentById = (id) => api.get(`/students/${id}`);
 
 //Courses
-export const createBranch = (data) => api.post("/branches", data);
 export const createProgram = (data) => api.post("/programs", data);
 export const createCourse = (data) => api.post("/courses", data);
 export const deleteCourse = (id) => api.delete(`/courses/${id}`);

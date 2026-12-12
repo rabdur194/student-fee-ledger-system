@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import {
   createBranch,
+  getBranches,
   createProgram,
   createCourse,
   getCourses,
@@ -13,6 +14,7 @@ import {
 export default function Admin() {
   const [branchName, setBranchName] = useState("");
   const [branchCode, setBranchCode] = useState("");
+  const [branches, setBranches] = useState([]);
   const [programName, setProgramName] = useState("");
   const [programs, setPrograms] = useState([]);
   const [courses, setCourses] = useState([]);
@@ -26,6 +28,9 @@ export default function Admin() {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
+    getBranches()
+      .then((r) => setBranches(r.data))
+      .catch(() => setBranches([]));
     getCourses()
       .then((r) => setCourses(r.data))
       .catch(() => setCourses([]));
@@ -41,6 +46,9 @@ export default function Admin() {
       setMessage(`Branch created: ${r.data.name} (${r.data.code})`);
       setBranchName("");
       setBranchCode("");
+      // Refresh list so new branch appears instantly
+      const list = await getBranches();
+      setBranches(list.data);
     } catch (err) {
       setMessage(`❌ ${err.response?.data?.error || err.message}`);
     }
@@ -116,10 +124,35 @@ export default function Admin() {
           className="w-full border rounded px-3 py-2"
           required
         />
-        <button className="bg-blue-600 text-white px-4 py-2 rounded">
+        <button className="bg-blue-600 hover:bg-blue-700 hover:shadow-md active:scale-95 transition-all duration-150 cursor-pointer text-white px-4 py-2 rounded">
           Create Branch
         </button>
       </form>
+
+      {/* 1b. Branches list — THIS WAS MISSING */}
+      <div className="bg-white p-4 rounded shadow">
+        <h2 className="font-bold mb-2">Branches</h2>
+        <p className="text-sm text-gray-500 mb-3">
+          Code is 3 digits. It is the first part of every receipt. Example:
+          Branch 001 → Receipt 001-0000010
+        </p>
+        {branches.length === 0 ? (
+          <p className="text-sm text-gray-500">
+            No branches yet. Create one above.
+          </p>
+        ) : (
+          <ul className="space-y-1">
+            {branches.map((b) => (
+              <li key={b.id} className="flex justify-between text-sm">
+                <span>• {b.name}</span>
+                <span className="font-semibold">
+                  Code: {b.code} | ID: {b.id}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {/* 2. New Program */}
       <form
@@ -134,7 +167,7 @@ export default function Admin() {
           className="w-full border rounded px-3 py-2"
           required
         />
-        <button className="bg-emerald-600 text-white px-4 py-2 rounded">
+        <button className="bg-emerald-600 hover:bg-emerald-700 hover:shadow-md active:scale-95 transition-all duration-150 cursor-pointer text-white px-4 py-2 rounded">
           Create Program
         </button>
       </form>
@@ -209,7 +242,7 @@ export default function Admin() {
           className="w-full border rounded px-3 py-2"
           required
         />
-        <button className="bg-purple-600 text-white px-4 py-2 rounded">
+        <button className="bg-purple-600 hover:bg-purple-700 hover:shadow-md active:scale-95 transition-all duration-150 cursor-pointer text-white px-4 py-2 rounded">
           Create Course
         </button>
       </form>
