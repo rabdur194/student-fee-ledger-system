@@ -24,6 +24,9 @@ export default function Enroll() {
     getPrograms()
       .then((res) => setPrograms(res.data))
       .catch(() => setPrograms([]));
+    getCourses()
+      .then((res) => setCourses(res.data))
+      .catch(() => setCourses([]));
   }, []);
 
   // When program changes, load its courses
@@ -163,31 +166,43 @@ export default function Enroll() {
             ))}
           </select>
         </div>
-
-        {/* COURSE BOX - was missing */}
+        {/* COURSE BOX */}
         <div>
           <label className="block text-sm font-medium">Courses</label>
-          {courses.length === 0 && (
+
+          {!form.programId && (
             <p className="text-sm text-gray-500">Select a program first</p>
           )}
+
+          {form.programId &&
+            courses.filter((c) => c.programId === Number(form.programId))
+              .length === 0 && (
+              <p className="text-sm text-amber-800">
+                No courses in this program yet — Admin can add courses in Admin
+                / Setup Panel
+              </p>
+            )}
+
           <div className="space-y-1 mt-1">
-            {courses.map((c) => (
-              <label
-                key={c.id}
-                className="flex justify-between border rounded px-3 py-2 cursor-pointer"
-              >
-                <span>
-                  <input
-                    type="checkbox"
-                    checked={selectedCourses.includes(c.id)}
-                    onChange={() => toggleCourse(c.id)}
-                    className="mr-2"
-                  />
-                  {c.name}
-                </span>
-                <span>{c.currentFee} Tk</span>
-              </label>
-            ))}
+            {courses
+              .filter((c) => c.programId === Number(form.programId))
+              .map((c) => (
+                <label
+                  key={c.id}
+                  className="flex justify-between border rounded px-3 py-2 cursor-pointer"
+                >
+                  <span>
+                    <input
+                      type="checkbox"
+                      checked={selectedCourses.includes(c.id)}
+                      onChange={() => toggleCourse(c.id)}
+                      className="mr-2"
+                    />
+                    {c.name}
+                  </span>
+                  <span>{c.currentFee} Tk</span>
+                </label>
+              ))}
           </div>
         </div>
 

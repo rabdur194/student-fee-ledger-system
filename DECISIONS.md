@@ -264,6 +264,54 @@ Choose boring, proven tools for assessment projects.
 
 **Rejected:** Keep blue links — bad UX for cashier. Rejected: Add new features to Dashboard — PDF says Dashboard is navigation only.
 
----
+## 24. Students list: Program + Courses from snapshot, not Course table
 
-_Steps 0-13 done. Steps 14-15 pending: Admin setup (Branches / Programs / Courses), Daily Collection + Due Report + Invoice. See git history for when each decision was added._
+**Problem:** Students page showed only Payable / Paid / Due. Cashier couldn't tell which program / courses a student took.
+
+**Decision:** `GET /api/students` returns `programName` (lookup by `Student.ProgramId`) + `courses` from `EnrollmentCourse.CourseName` (snapshot name).
+
+**Rejected:** Join to `Course` table. If admin renames / deletes a Course, old students' history would change or go blank. Snapshot name never changes. PDF REQUIRED: list must show what student enrolled in.
+
+## 25. Due Report: only Due > 0, sorted Due desc
+
+**Problem:** Due Report listed fully-paid students too, sorted by Name. Cashier had to scan to find who actually owes.
+
+**Decision:** Skip `due <= 0` in `ReportsController.Due`, sort by `Due` desc. Also returns `programName` + `courses` like Students.
+
+**Rejected:** Return all students and filter in frontend — wastes bandwidth, and API contract should mean "due".
+
+## 26. Collection Report: Reversal counts on reversal day
+
+**Problem:** Already decided in #12, verified in Step 15: Mirpur today Payments 0, Reversals 900 → Net -900 is correct. A day with only reversals goes negative.
+
+**Decision:** Keep `totalPayments = sum(Received that Dhaka day)`, `totalReversed = sum(Reversals Created that Dhaka day)`, `net = payments - reversed`. No filtering of reversed payments from `totalPayments` — otherwise same-day payment + reversal would give -2000 instead of 0.
+
+## 27. Invoice: 1 API call, not 2
+
+**Problem:** Invoice called `GET /students/{id}` + `GET /students/{id}/payments`. Second endpoint doesn't exist → 404, payments empty.
+
+**Decision:** Use only `GET /api/students/{id}` which already returns `Courses` (with `SnapshotFee`), `Payments` (with `ReceiptNumber`, `IsReversed`, `ReversalReason`), `Paid`, `Due`. Deleted `getStudentPayments` from `api.js`.
+
+**Rejected:** Add a new `/payments` endpoint — duplicate data, 2 sources of truth.
+
+## 28. No global Branch selector in header — NOT IN PDF
+
+**Problem:** Top-bar Branch selector + per-page Branch dropdown fought each other. Top said `narayanGanj`, Students dropdown said `All Branches`, list showed all branches.
+
+**Decision:** Deleted global selector from `Layout.jsx`. Each page owns its own Branch: Enroll form (PDF REQUIRED), Students filter, Reports filter. One source of truth per page, no reload hack.
+
+**Rejected:** Keep both and sync via `localStorage` + custom events — fragile, confusing to reviewer, NOT IN PDF.
+
+## 29. Search: case-insensitive + live, all 3 ways work
+
+**Problem:** Search `abdur` found nothing, `Abdur` found 2. Cashier shouldn't have to guess capitalisation. And search required clicking Search / Enter.
+
+**Decision:**
+
+- Backend: `EF.Functions.ILike(s.Name, "%...%")` in Postgres. `ABDUR == abdur == Abdur`. Applies to Students + Invoice (both use `GET /api/students?search=`).
+- Frontend Students: live search with 300ms debounce on typing + Enter + Search button all call the same `load()`. Button kept, not deleted.
+
+**Rejected:** `ToLower()` in C# — works but can't use Postgres index, slower. `Contains` — case-sensitive in Postgres.
+**Rejected:** Live-only, no button — cashier on slow network wants explicit Search.
+
+---

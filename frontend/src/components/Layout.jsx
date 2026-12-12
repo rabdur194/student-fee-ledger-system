@@ -1,34 +1,10 @@
 // Layout.jsx - The shell every page lives inside.
 // Sidebar on left, TopBar on top, page content in middle.
 
-import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { getBranches } from "../api";
 
 export default function Layout({ children }) {
   const location = useLocation();
-
-  // Branch Selector state - shared across all pages.
-  // Cashier picks branch once, all pages use it.
-  // Saved to localStorage so refresh doesn't reset it.
-  const [branches, setBranches] = useState([]);
-  const [branchId, setBranchId] = useState(
-    () => localStorage.getItem("branchId") || "",
-  );
-
-  useEffect(() => {
-    getBranches()
-      .then((res) => setBranches(res.data))
-      .catch(() => setBranches([]));
-  }, []);
-
-  const onBranchChange = (e) => {
-    const id = e.target.value;
-    setBranchId(id);
-    localStorage.setItem("branchId", id);
-    // Reload page so all pages re-fetch with new branch
-    window.location.reload();
-  };
 
   // Menu items - same order as spec flow: Enroll -> Pay -> Reports
   const menu = [
@@ -65,24 +41,9 @@ export default function Layout({ children }) {
 
       {/* Main area */}
       <div className="flex-1">
-        {/* TopBar with Branch Selector */}
+        {/* TopBar - title only, no branch selector */}
         <header className="bg-white shadow px-6 py-4 flex justify-between items-center">
           <h2 className="text-lg font-semibold">Onnorokom Projukti</h2>
-          <div className="flex items-center gap-2">
-            <label className="text-sm text-gray-600">Branch:</label>
-            <select
-              value={branchId}
-              onChange={onBranchChange}
-              className="border rounded px-3 py-1"
-            >
-              <option value="">All Branches</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
         </header>
 
         {/* Page content goes here */}

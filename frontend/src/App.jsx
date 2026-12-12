@@ -21,6 +21,8 @@ export default function App() {
           <Route path="/reports" element={<Reports />} />
           <Route path="/invoice" element={<Invoice />} />
           <Route path="/admin" element={<Admin />} />
+          <Route path="/reports" element={<Reports />} />
+          <Route path="/invoice" element={<Invoice />} />
         </Routes>
       </Layout>
     </BrowserRouter>

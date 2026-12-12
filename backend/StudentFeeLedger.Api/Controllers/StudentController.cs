@@ -6,6 +6,9 @@ using StudentFeeLedger.Api.Data;
 using StudentFeeLedger.Api.Domain;
 using StudentFeeLedger.Api.Services;
 
+// Controllers/StudentsController.cs
+// Door for enrollment.
+
 namespace StudentFeeLedger.Api.Controllers;
 
 [ApiController]
@@ -41,7 +44,7 @@ public class StudentsController : ControllerBase
     }
 
     // GET /api/students?branchId=1&search=Rahim
-    // PDF #7: List + search by name/mobile, with payable / paid / due
+    // PDF #7: List + search by name/mobile, with payable / paid / due + program + courses
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] int? branchId, [FromQuery] string? search)
     {
@@ -50,10 +53,19 @@ public class StudentsController : ControllerBase
         if (branchId.HasValue)
             query = query.Where(s => s.BranchId == branchId.Value);
 
-        if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(s => s.Name.Contains(search) || s.Mobile.Contains(search));
-
+      if (!string.IsNullOrWhiteSpace(search))
+{
+    var pattern = $"%{search.Trim()}%";
+    // ILIKE = case-insensitive LIKE in Postgres
+    // "ABDUR", "abdur", "Abdur" all match "Abdur Rahman"
+    query = query.Where(s =>
+        EF.Functions.ILike(s.Name, pattern) ||
+        EF.Functions.ILike(s.Mobile, pattern));
+}
         var students = await query.OrderByDescending(s => s.Id).ToListAsync();
+
+        // Load all programs once, not 1 query per student
+        var programs = await _db.Set<StudyProgram>().ToDictionaryAsync(p => p.Id, p => p.Name);
 
         var result = new List<object>();
         foreach (var s in students)
@@ -65,6 +77,12 @@ public class StudentsController : ControllerBase
             var paid = payments.Sum(p => p.Amount);
             var due = s.TotalPayable - paid;
 
+            // Courses from snapshot — CourseName never changes even if Course is renamed/deleted
+            var courses = await _db.Set<EnrollmentCourse>()
+                .Where(e => e.StudentId == s.Id)
+                .Select(e => e.CourseName)
+                .ToListAsync();
+
             result.Add(new
             {
                 s.Id,
@@ -72,6 +90,8 @@ public class StudentsController : ControllerBase
                 s.Mobile,
                 s.BranchId,
                 s.ProgramId,
+                programName = programs.TryGetValue(s.ProgramId, out var pn) ? pn : "-",
+                courses,
                 s.TotalPayable,
                 Paid = paid,
                 Due = due
@@ -104,6 +124,8 @@ public class StudentsController : ControllerBase
         var paid = payments.Where(p => !p.IsReversed).Sum(p => p.Amount);
         var due = student.TotalPayable - paid;
 
+        var program = await _db.Set<StudyProgram>().FindAsync(student.ProgramId);
+
         return Ok(new
         {
             student.Id,
@@ -111,6 +133,7 @@ public class StudentsController : ControllerBase
             student.Mobile,
             student.BranchId,
             student.ProgramId,
+            programName = program?.Name ?? "-",
             student.DiscountPercent,
             student.TotalPayable,
             Paid = paid,

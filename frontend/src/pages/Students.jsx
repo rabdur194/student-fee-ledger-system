@@ -7,8 +7,10 @@ export default function Students() {
   const [branchId, setBranchId] = useState("");
   const [search, setSearch] = useState("");
 
-  const load = () => {
-    getStudents(branchId || undefined, search || undefined)
+  const load = (bid, q) => {
+    const b = bid !== undefined ? bid : branchId;
+    const s = q !== undefined ? q : search;
+    getStudents(b || undefined, s || undefined)
       .then((res) => setStudents(res.data))
       .catch(() => setStudents([]));
   };
@@ -19,9 +21,12 @@ export default function Students() {
       .catch(() => setBranches([]));
   }, []);
 
+  // 1. LIVE: type → auto-search 300ms after you stop typing
   useEffect(() => {
-    load();
-  }, [branchId]);
+    const timer = setTimeout(() => load(), 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branchId, search]);
 
   return (
     <div className="bg-white p-6 rounded shadow">
@@ -31,13 +36,18 @@ export default function Students() {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          // 2. ENTER: search immediately, don't wait 300ms
           onKeyDown={(e) => {
             if (e.key === "Enter") load();
           }}
-          placeholder="Search by name or mobile"
+          placeholder="Search by name or mobile — type or press Enter"
           className="flex-1 border rounded px-3 py-2"
         />
-        <button onClick={load} className="bg-blue-600 text-white px-4 rounded">
+        {/* 3. BUTTON: search immediately */}
+        <button
+          onClick={() => load()}
+          className="bg-blue-600 hover:bg-blue-700 hover:shadow-md active:scale-95 transition-all duration-150 cursor-pointer text-white px-4 rounded"
+        >
           Search
         </button>
         <select
@@ -60,6 +70,8 @@ export default function Students() {
             <th className="py-2">ID</th>
             <th>Name</th>
             <th>Mobile</th>
+            <th>Program</th>
+            <th>Courses</th>
             <th>Payable</th>
             <th>Paid</th>
             <th>Due</th>
@@ -67,13 +79,18 @@ export default function Students() {
         </thead>
         <tbody>
           {students.map((s) => (
-            <tr key={s.id} className="border-b">
+            <tr
+              key={s.id}
+              className="border-b hover:bg-gray-50 transition-colors"
+            >
               <td className="py-2">{s.id}</td>
-              <td>{s.studentName}</td>
+              <td>{s.StudentName ?? s.studentName ?? s.name}</td>
               <td>{s.mobile}</td>
-              <td>{s.totalPayable} Tk</td>
-              <td>{s.paid} Tk</td>
-              <td className="font-bold">{s.due} Tk</td>
+              <td>{s.programName ?? "-"}</td>
+              <td>{(s.courses || []).join(", ") || "-"}</td>
+              <td>{s.TotalPayable ?? s.totalPayable} Tk</td>
+              <td>{s.Paid ?? s.paid} Tk</td>
+              <td className="font-bold">{s.Due ?? s.due} Tk</td>
             </tr>
           ))}
         </tbody>

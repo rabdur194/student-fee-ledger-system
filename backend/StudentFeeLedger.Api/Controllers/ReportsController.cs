@@ -1,49 +1,112 @@
 // Controllers/ReportsController.cs
-
 using Microsoft.AspNetCore.Mvc;
-using StudentFeeLedger.Api.Services;
+using Microsoft.EntityFrameworkCore;
+using StudentFeeLedger.Api.Data;
+using StudentFeeLedger.Api.Domain;
 
 namespace StudentFeeLedger.Api.Controllers;
 
 [ApiController]
-[Route("api/reports")]
+[Route("api")]
 public class ReportsController : ControllerBase
 {
-    private readonly ReportService _reports;
+    private readonly AppDbContext _db;
+    public ReportsController(AppDbContext db) { _db = db; }
 
-    public ReportsController(ReportService reports)
+    // GET /api/branches/1/collections?date=2026-12-12
+    // PDF rule (Decision #12): Collection = Payments RECEIVED that Dhaka day - Reversals CREATED that Dhaka day
+    [HttpGet("branches/{branchId}/collections")]
+    public async Task<IActionResult> Collection(int branchId, [FromQuery] string date)
     {
-        _reports = reports;
+        if (!DateOnly.TryParse(date, out var day))
+            return BadRequest(new { error = "date must be YYYY-MM-DD" });
+
+        // Dhaka midnight = previous day 18:00 UTC (UTC+6)
+        var startUtc = new DateTime(day.Year, day.Month, day.Day, 0, 0, 0, DateTimeKind.Utc).AddHours(-6);
+        var endUtc = startUtc.AddDays(1);
+
+        var payments = await _db.Set<Payment>()
+            .Where(p => p.BranchId == branchId && p.ReceivedAtUtc >= startUtc && p.ReceivedAtUtc < endUtc)
+            .ToListAsync();
+
+        // Reversal has no BranchId — get branch via its Payment
+        var branchPaymentIds = await _db.Set<Payment>()
+            .Where(p => p.BranchId == branchId)
+            .Select(p => p.Id)
+            .ToListAsync();
+
+        var reversals = await _db.Set<Reversal>()
+            .Where(r => branchPaymentIds.Contains(r.PaymentId)
+                && r.CreatedAtUtc >= startUtc && r.CreatedAtUtc < endUtc)
+            .ToListAsync();
+
+        var totalPayments = payments.Sum(p => p.Amount);
+        var totalReversed = 0L;
+        foreach (var r in reversals)
+        {
+            var orig = payments.FirstOrDefault(p => p.Id == r.PaymentId)
+                ?? await _db.Set<Payment>().FindAsync(r.PaymentId);
+            if (orig != null) totalReversed += orig.Amount;
+        }
+
+        return Ok(new
+        {
+            branchId,
+            date,
+            totalPayments,
+            totalReversed,
+            netCollection = totalPayments - totalReversed,
+            paymentCount = payments.Count,
+            reversalCount = reversals.Count,
+            payments = payments.Select(p => new { p.Id, p.StudentId, p.ReceiptNumber, p.Amount, p.ReceivedAtUtc, p.IsReversed }),
+            reversals = reversals.Select(r => new { r.Id, r.PaymentId, r.Reason, r.CreatedAtUtc })
+        });
     }
 
-    // GET /api/reports/collection?date=2026-12-10&branchId=1
-    // date = Dhaka date, e.g. 2026-12-10
-    [HttpGet("collection")]
-    public async Task<IActionResult> Collection([FromQuery] string date, [FromQuery] int? branchId = null)
+    // GET /api/reports/due?branchId=1
+    // Due = TotalPayable - Paid (excluding reversed), only Due > 0, sorted Due desc
+    [HttpGet("reports/due")]
+    public async Task<IActionResult> Due([FromQuery] int? branchId)
     {
-        if (!DateOnly.TryParse(date, out var dhakaDate))
-            return BadRequest(new { error = "date must be YYYY-MM-DD, e.g. 2026-12-10" });
+        var students = _db.Set<Student>().AsQueryable();
+        if (branchId.HasValue) students = students.Where(s => s.BranchId == branchId.Value);
 
-        var result = await _reports.GetCollectionReportAsync(dhakaDate, branchId);
-        return Ok(result);
-    }
+        var list = await students.OrderBy(s => s.Name).ToListAsync();
+        var programs = await _db.Set<StudyProgram>().ToDictionaryAsync(p => p.Id, p => p.Name);
 
-    // GET /api/reports/due?branchId=1&programId=1
-    [HttpGet("due")]
-    public async Task<IActionResult> Due([FromQuery] int? branchId = null, [FromQuery] int? programId = null)
-    {
-        var result = await _reports.GetDueReportAsync(branchId, programId);
-        return Ok(result);
-    }
+        var result = new List<object>();
 
-    // GET /api/students/5/invoice
-    // Note: Route is different - we use full route here
-    [HttpGet("/api/students/{studentId}/invoice")]
-    public async Task<IActionResult> Invoice(int studentId)
-    {
-        var result = await _reports.GetInvoiceAsync(studentId);
-        if (result == null)
-            return NotFound(new { error = "Student not found." });
+        foreach (var s in list)
+        {
+            var paid = await _db.Set<Payment>()
+                .Where(p => p.StudentId == s.Id && !p.IsReversed)
+                .SumAsync(p => (long?)p.Amount) ?? 0;
+
+            var due = s.TotalPayable - paid;
+            if (due <= 0) continue; // <-- FIX: skip fully paid
+
+            var courses = await _db.Set<EnrollmentCourse>()
+                .Where(e => e.StudentId == s.Id)
+                .Select(e => e.CourseName)
+                .ToListAsync();
+
+            result.Add(new
+            {
+                s.Id,
+                StudentName = s.Name,
+                s.Mobile,
+                s.BranchId,
+                s.ProgramId,
+                programName = programs.TryGetValue(s.ProgramId, out var pn) ? pn : "-",
+                courses,
+                TotalPayable = s.TotalPayable,
+                Paid = paid,
+                Due = due
+            });
+        }
+
+        // FIX: Due desc, not Name
+        result = result.OrderByDescending(x => (long)x.GetType().GetProperty("Due")!.GetValue(x)!).ToList();
 
         return Ok(result);
     }

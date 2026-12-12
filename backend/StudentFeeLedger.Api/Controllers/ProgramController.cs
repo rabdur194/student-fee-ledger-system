@@ -32,6 +32,21 @@ public class ProgramsController : ControllerBase
         await _db.SaveChangesAsync();
         return Created($"/api/programs/{program.Id}", program);
     }
+    // DELETE /api/programs/5 — only if no courses
+[HttpDelete("{id}")]
+public async Task<IActionResult> Delete(int id)
+{
+    var program = await _db.Set<StudyProgram>().FindAsync(id);
+    if (program == null) return NotFound(new { error = "Program not found" });
+
+    var hasCourses = await _db.Set<Course>().AnyAsync(c => c.ProgramId == id);
+    if (hasCourses)
+        return UnprocessableEntity(new { error = "Cannot delete - delete its courses first" });
+
+    _db.Set<StudyProgram>().Remove(program);
+    await _db.SaveChangesAsync();
+    return Ok(new { message = "Program deleted" });
+}
 
     public record CreateProgramRequest(string Name);
 }
