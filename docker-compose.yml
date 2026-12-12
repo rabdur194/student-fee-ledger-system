@@ -34,19 +34,23 @@ services:
     container_name: fee-ledger-api
     environment:
       # Override appsettings.json connection string.
-      # Host = "postgres" = the container name above, NOT localhost.
+      # Host = "postgres" = the service name above, NOT localhost.
       # In Docker, containers talk to each other by service name.
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=student_fee_db;Username=postgres;Password=postgres"
       Redis: "redis:6379"
-      ASPNETCORE_URLS: "http://*:8080"
-
+      # Explicit CORS for localhost frontend. Program.cs falls back to this anyway,
+      # but explicit = no mystery if frontend port changes.
+      ALLOWED_ORIGINS: "http://localhost:5173"
+      # Let Program.cs control the port via PORT env. Don't set ASPNETCORE_URLS here,
+      # it fights with builder.WebHost.UseUrls() in Program.cs.
+      PORT: "8080"
     ports:
       - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy # Wait until Postgres is ready, fixes "DB not ready" race
-      # Auto-run migrations on startup? For now, we run migrations manually.
-      # In Step 9, we will add a small entrypoint that runs migrations automatically.
+      redis:
+        condition: service_started
 
 volumes:
   postgres_data:
