@@ -155,4 +155,31 @@ public class StudentsController : ControllerBase
             })
         });
     }
+    // GET /api/students/{id}/payments
+// PDF ALLOWED HELPER - same data as GetById.Payments, just payments-only for Invoice page
+[HttpGet("{id}/payments")]
+public async Task<IActionResult> GetPayments(int id)
+{
+    var student = await _db.Set<Student>().FindAsync(id);
+    if (student == null) return NotFound();
+
+    var payments = await _db.Set<Payment>()
+        .Where(p => p.StudentId == id)
+        .OrderByDescending(p => p.ReceivedAtUtc)
+        .ToListAsync();
+
+    var reversals = await _db.Set<Reversal>()
+        .Where(r => payments.Select(p => p.Id).Contains(r.PaymentId))
+        .ToListAsync();
+
+    return Ok(payments.Select(p => new
+    {
+        p.Id,
+        ReceiptNumber = p.ReceiptNumber,
+        p.Amount,
+        ReceivedAtUtc = p.ReceivedAtUtc,
+        p.IsReversed,
+        ReversalReason = reversals.FirstOrDefault(r => r.PaymentId == p.Id)?.Reason
+    }));
+}
 }

@@ -1,42 +1,45 @@
 import { useState } from "react";
-import { getStudent, getStudents } from "../api";
+import { getStudents, getInvoice } from "../api";
 
 export default function Invoice() {
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState([]);
   const [student, setStudent] = useState(null);
 
+  const loadFull = async (id) => {
+    const s = await getInvoice(id).catch(() => null);
+    if (s?.data) {
+      setStudent(s.data);
+      setMatches([]);
+    }
+  };
+
   const search = async (q) => {
     const text = q !== undefined ? q : query;
     setQuery(text);
-    if (!text) {
+    if (!text.trim()) {
       setMatches([]);
       return;
     }
-    // If it's a number, try ID first — fast path
+    // If it's a number, try ID first — fast path, full invoice in 1 call
     if (/^\d+$/.test(text.trim())) {
-      const s = await getStudent(text.trim()).catch(() => null);
-      if (s?.data) {
-        setStudent(s.data);
-        setMatches([]);
-        return;
-      }
+      await loadFull(text.trim());
+      return;
     }
-    // Otherwise search by name / mobile
+    // Otherwise search by name / mobile — list is summary only, no payments
     const res = await getStudents(undefined, text).catch(() => null);
     const list = res?.data || [];
     setMatches(list);
-    // If exactly 1 match, load it straight away
+    // If exactly 1 match, load its full invoice straight away
     if (list.length === 1) {
-      setStudent(list[0]);
-      setMatches([]);
-    } else setStudent(null);
+      await loadFull(list[0].id);
+    } else {
+      setStudent(null);
+    }
   };
 
   const pick = async (id) => {
-    const s = await getStudent(id);
-    setStudent(s.data);
-    setMatches([]);
+    await loadFull(id);
   };
 
   const payments = student ? student.payments || student.Payments || [] : [];

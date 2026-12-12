@@ -7,96 +7,132 @@ import {
 } from "../api";
 
 export default function Payment() {
-  const [students, setStudents] = useState([]);
-  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [allStudents, setAllStudents] = useState([]);
+  const [matches, setMatches] = useState([]);
   const [selectedId, setSelectedId] = useState("");
-  const [detail, setDetail] = useState(null);
+  const [student, setStudent] = useState(null);
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [message, setMessage] = useState("");
-  const [reverseReason, setReverseReason] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [msg, setMsg] = useState("");
 
+  // LOAD ALL ON OPEN — dropdown shows all students
   useEffect(() => {
     getStudents(undefined, undefined)
-      .then((res) => setStudents(res.data))
-      .catch(() => setStudents([]));
+      .then((res) => {
+        const list = res.data || [];
+        setAllStudents(list);
+        setMatches(list);
+      })
+      .catch(() => {
+        setAllStudents([]);
+        setMatches([]);
+      });
   }, []);
 
-  const onSelectStudent = async (id) => {
-    setSelectedId(id);
-    setMessage("");
-    if (!id) {
-      setDetail(null);
+  const filterList = (q) => {
+    const text = q.trim().toLowerCase();
+    if (!text) return allStudents;
+    return allStudents.filter((s) => {
+      const name = (
+        s.studentName ??
+        s.StudentName ??
+        s.name ??
+        ""
+      ).toLowerCase();
+      const mobile = (s.mobile ?? "").toLowerCase();
+      return (
+        name.includes(text) || mobile.includes(text) || String(s.id) === text
+      );
+    });
+  };
+
+  const loadStudent = async (id) => {
+    const s = await getStudentById(id).catch(() => null);
+    if (s?.data) {
+      setStudent(s.data);
+      setSelectedId(String(s.data.id));
+    }
+  };
+
+  // PATH 1 — SEARCH ALONE: type + Search / Enter -> shows full details, no dropdown needed
+  // If 1 match -> that student. If 2+ matches (abdur = 2) -> first match's details + dropdown stays filtered so you can switch
+  const searchNow = async () => {
+    const filtered = filterList(query);
+    setMatches(filtered);
+    if (filtered.length === 0) {
+      setStudent(null);
+      setSelectedId("");
+      setMsg("No student found");
       return;
     }
-    const res = await getStudentById(id);
-    setDetail(res.data);
+    setMsg("");
+    await loadStudent(filtered[0].id);
   };
 
-  const onSearch = () => {
-    getStudents(undefined, search || undefined)
-      .then((res) => setStudents(res.data))
-      .catch(() => setStudents([]));
+  // PATH 2 — DROPDOWN ALONE: pick -> shows full details, no search needed
+  const handleSelect = async (e) => {
+    const id = e.target.value;
+    setSelectedId(id);
+    if (id) await loadStudent(id);
+    else setStudent(null);
   };
 
-  const onPay = async (e) => {
-    e.preventDefault();
-    setMessage("");
-    setLoading(true);
+  // LIVE TYPE — only filters dropdown, does NOT steal your selection
+  // Type abdu -> dropdown shrinks to 2 Abdurs, details stay until you press Search or pick
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setMatches(filterList(query));
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, allStudents]);
+
+  const pay = async () => {
+    if (!student) return setMsg("Select a student first");
+    if (!amount || Number(amount) <= 0) return setMsg("Amount must be > 0");
+    const key = crypto.randomUUID();
     try {
-      // New UUID for every NEW payment click - double-click = same key? No, new key each click.
-      // To prevent double-click duplicate, we generate key once per submit and disable button while loading.
-      const key = crypto.randomUUID();
       const res = await createPayment(
-        selectedId,
+        student.id,
         { amount: Number(amount), receivedAt: date },
         key,
       );
-      setMessage(
-        `Paid! Receipt: ${res.data.receiptNumber} | Amount: ${res.data.amount} Tk`,
+      setMsg(
+        `Paid! Receipt ${res.data.receiptNumber ?? res.data.ReceiptNumber}`,
       );
       setAmount("");
-      // Refresh detail to show new Due
-      const d = await getStudentById(selectedId);
-      setDetail(d.data);
+      await loadStudent(student.id);
     } catch (err) {
-      setMessage(`❌ ${err.response?.data?.error || err.message}`);
-    } finally {
-      setLoading(false);
+      setMsg(
+        err.response?.data?.error ||
+          err.response?.data?.Error ||
+          "Payment failed",
+      );
     }
   };
 
-  const onReverse = async (paymentId) => {
-    if (!reverseReason.trim()) {
-      setMessage("❌ Reason is required for reversal");
-      return;
-    }
-    try {
-      await reversePayment(paymentId, reverseReason);
-      setMessage(`Reversed payment ${paymentId}`);
-      setReverseReason("");
-      const d = await getStudentById(selectedId);
-      setDetail(d.data);
-    } catch (err) {
-      setMessage(`❌ ${err.response?.data?.error || err.message}`);
-    }
-  };
+  const due = student ? (student.due ?? student.Due ?? 0) : 0;
+  const paid = student ? (student.paid ?? student.Paid ?? 0) : 0;
+  const payments = student ? student.payments || student.Payments || [] : [];
 
   return (
-    <div className="bg-white p-6 rounded shadow max-w-2xl">
-      <h1 className="text-2xl font-bold mb-4">Take Payment</h1>
+    <div className="bg-white p-6 rounded shadow max-w-2xl space-y-4">
+      <h1 className="text-2xl font-bold">Take Payment</h1>
 
-      <div className="flex gap-2 mb-4">
+      <div className="flex gap-2">
         <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search student by name/mobile"
-          className="flex-1 border rounded px-3 py-2"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") searchNow();
+          }}
+          placeholder="Search by name, mobile, or ID — e.g. abdu"
+          className="border rounded px-3 py-2 flex-1"
         />
         <button
-          onClick={onSearch}
-          className="bg-gray-600 text-white px-4 rounded"
+          onClick={searchNow}
+          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded cursor-pointer"
         >
           Search
         </button>
@@ -104,108 +140,77 @@ export default function Payment() {
 
       <select
         value={selectedId}
-        onChange={(e) => onSelectStudent(e.target.value)}
-        className="w-full border rounded px-3 py-2 mb-4"
+        onChange={handleSelect}
+        className="border rounded px-3 py-2 w-full"
       >
-        <option value="">Select Student</option>
-        {students.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.studentName} — {s.mobile} — Due: {s.due} Tk
+        <option value="">Select Student — {matches.length} found</option>
+        {matches.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.studentName ?? m.StudentName ?? m.name} — ID {m.id} — {m.mobile}{" "}
+            — Due {m.due ?? m.Due} Tk
           </option>
         ))}
       </select>
 
-      {detail && (
-        <div className="bg-gray-50 border rounded p-3 text-sm space-y-1 mb-4">
-          <div className="flex justify-between">
-            <span>Student:</span>
-            <span className="font-bold">{detail.studentName}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Payable:</span>
-            <span>{detail.totalPayable} Tk</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Paid:</span>
-            <span>{detail.paid} Tk</span>
-          </div>
-          <div className="flex justify-between font-bold">
-            <span>Due:</span>
-            <span>{detail.due} Tk</span>
-          </div>
-        </div>
-      )}
-
-      {detail && detail.due > 0 && (
-        <form onSubmit={onPay} className="space-y-3 mb-6">
-          <div>
-            <label className="block text-sm font-medium">Amount (Tk)</label>
+      {student && (
+        <div className="space-y-3">
+          <p className="text-sm">
+            <b>{student.studentName ?? student.StudentName ?? student.name}</b>{" "}
+            — Due <b>{due} Tk</b> — Paid {paid} Tk
+          </p>
+          <div className="flex gap-2">
             <input
               type="number"
-              min="1"
-              max={detail.due}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              required
-              className="w-full border rounded px-3 py-2"
-              placeholder={`Max ${detail.due}`}
+              placeholder="Amount"
+              className="border rounded px-3 py-2 flex-1"
             />
-          </div>
-          <div>
-            <label className="block text-sm font-medium">Received Date</label>
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              required
-              className="w-full border rounded px-3 py-2"
+              className="border rounded px-3 py-2"
             />
+            <button
+              onClick={pay}
+              className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded cursor-pointer"
+            >
+              Take Payment
+            </button>
           </div>
-          <button
-            disabled={loading}
-            className="w-full bg-blue-600 text-white py-2 rounded disabled:bg-gray-400"
-          >
-            {loading ? "Processing..." : "Take Payment"}
-          </button>
-        </form>
-      )}
 
-      {detail && detail.payments?.length > 0 && (
-        <div>
-          <h2 className="font-bold mb-2">Payments</h2>
-          <div className="space-y-2">
-            {detail.payments.map((p) => (
-              <div
-                key={p.id}
-                className="border rounded px-3 py-2 flex justify-between items-center text-sm"
-              >
-                <span>
-                  {p.receiptNumber} — {p.amount} Tk —{" "}
-                  {p.isReversed ? "REVERSED" : "Valid"}
-                </span>
-                {!p.isReversed && (
-                  <button
-                    onClick={() => onReverse(p.id)}
-                    className="bg-red-600 text-white px-3 py-1 rounded text-xs"
-                  >
-                    Reverse
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="mt-3">
-            <input
-              value={reverseReason}
-              onChange={(e) => setReverseReason(e.target.value)}
-              placeholder="Reversal reason (required)"
-              className="w-full border rounded px-3 py-2"
-            />
-          </div>
+          <h3 className="font-bold">Payments</h3>
+          {payments.map((p) => (
+            <div
+              key={p.id}
+              className="flex justify-between text-sm py-1 border-b"
+            >
+              <span>
+                {p.receiptNumber ?? p.ReceiptNumber} — {p.amount ?? p.Amount} Tk{" "}
+                {(p.isReversed ?? p.IsReversed) ? "(REVERSED)" : ""}
+              </span>
+              {!(p.isReversed ?? p.IsReversed) && (
+                <button
+                  onClick={async () => {
+                    const reason = prompt("Reversal reason?");
+                    if (!reason) return;
+                    await reversePayment(p.id, reason).catch((e) =>
+                      setMsg(e.response?.data?.error || "Reversal failed"),
+                    );
+                    await loadStudent(student.id);
+                  }}
+                  className="text-red-600 cursor-pointer"
+                >
+                  Reverse
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
 
-      {message && <p className="mt-4 text-sm">{message}</p>}
+      {msg && <p className="text-sm font-medium">{msg}</p>}
     </div>
   );
 }

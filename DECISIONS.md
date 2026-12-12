@@ -179,7 +179,7 @@ Postgres is ready. Auto-migrate on startup for this assessment.
 Postgres gets 10 heavy queries.
 
 **Decision:** Cache Due Report for 30 seconds in Redis.
-Key = "due:branch:X:program:Y". After payment/reversal, delete all
+Key = "due:branch:X:program:Y". After payment/reversal, will delete all
 "due:\*" keys (cache invalidation).
 
 **Graceful degradation:** If Redis is down, API still works.

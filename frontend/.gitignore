@@ -1,24 +1,68 @@
-# Logs
-logs
+# ===== NEVER COMMIT — secrets / local only =====
+# Real passwords, Render keys, Vercel tokens
+.env
+.env.local
+.env.production
+.env*.local
+appsettings.Production.json
+appsettings.Development.json
+*.pfx
+*.key
+*.pem
+
+# ===== .NET / C# — build output, never commit =====
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+TestResults/
+*.trx
+*.coverage
+
+# ===== Node / React / Vite — never commit =====
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.vite/
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
+# ===== OS / Editor junk =====
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ===== Docker / DB data — never commit =====
+postgres-data/
+redis-data/
+*.db
+*.sqlite
+
+# ===== Assessment junk — never commit =====
+# The assignment PDF itself — PDF says DO NOT publish/share it
+*.pdf
+# Duplicate pasted files
+*_1.cs
+*_1.jsx
+*_1.js
+* - Copy.*
+* - Copy (*).*
+
+# ===== Keep these — DO commit =====
+# !.env.example
+# !appsettings.json  — localhost dummy only, no real password
+# !docker-compose.yml
+# !Dockerfile
+# !README.md
+# !DECISIONS.md
+# !AI_USAGE.md

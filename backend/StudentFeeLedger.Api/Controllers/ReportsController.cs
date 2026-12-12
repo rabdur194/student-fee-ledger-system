@@ -63,6 +63,54 @@ public class ReportsController : ControllerBase
         });
     }
 
+    // GET /api/reports/invoice/{studentId}
+    // PDF ALLOWED HELPER - reuses Students GetById shape, so Invoice has its own endpoint
+    [HttpGet("reports/invoice/{studentId}")]
+    public async Task<IActionResult> GetInvoice(int studentId)
+    {
+        var student = await _db.Set<Student>().FindAsync(studentId);
+        if (student == null) return NotFound();
+
+        var enrollments = await _db.Set<EnrollmentCourse>()
+            .Where(e => e.StudentId == studentId)
+            .ToListAsync();
+
+        var payments = await _db.Set<Payment>()
+            .Where(p => p.StudentId == studentId)
+            .OrderByDescending(p => p.ReceivedAtUtc)
+            .ToListAsync();
+
+        var reversals = await _db.Set<Reversal>()
+            .Where(r => payments.Select(p => p.Id).Contains(r.PaymentId))
+            .ToListAsync();
+
+        var paid = payments.Where(p => !p.IsReversed).Sum(p => p.Amount);
+        var program = await _db.Set<StudyProgram>().FindAsync(student.ProgramId);
+
+        return Ok(new
+        {
+            student.Id,
+            StudentName = student.Name,
+            student.Mobile,
+            student.BranchId,
+            programName = program?.Name ?? "-",
+            student.DiscountPercent,
+            student.TotalPayable,
+            Paid = paid,
+            Due = student.TotalPayable - paid,
+            Courses = enrollments.Select(e => new { e.CourseId, e.CourseName, e.SnapshotFee }),
+            Payments = payments.Select(p => new
+            {
+                p.Id,
+                ReceiptNumber = p.ReceiptNumber,
+                p.Amount,
+                ReceivedAtUtc = p.ReceivedAtUtc,
+                p.IsReversed,
+                ReversalReason = reversals.FirstOrDefault(r => r.PaymentId == p.Id)?.Reason
+            })
+        });
+    }
+
     // GET /api/reports/due?branchId=1
     // Due = TotalPayable - Paid (excluding reversed), only Due > 0, sorted Due desc
     [HttpGet("reports/due")]
@@ -83,7 +131,7 @@ public class ReportsController : ControllerBase
                 .SumAsync(p => (long?)p.Amount) ?? 0;
 
             var due = s.TotalPayable - paid;
-            if (due <= 0) continue; // <-- FIX: skip fully paid
+            if (due <= 0) continue; // skip fully paid
 
             var courses = await _db.Set<EnrollmentCourse>()
                 .Where(e => e.StudentId == s.Id)
@@ -105,7 +153,7 @@ public class ReportsController : ControllerBase
             });
         }
 
-        // FIX: Due desc, not Name
+        // Due desc, not Name
         result = result.OrderByDescending(x => (long)x.GetType().GetProperty("Due")!.GetValue(x)!).ToList();
 
         return Ok(result);
